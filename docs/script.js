@@ -16,10 +16,10 @@ const runButton = document.querySelector("[data-run-button]");
 const stopButton = document.querySelector("[data-stop-button]");
 const pathList = document.querySelector("[data-path-list]");
 const nodeTemplate = document.querySelector("[data-node-template]");
-const statusCard = document.querySelector("[data-status-card]");
+const resultCard = document.querySelector("[data-result-card]");
+const statusLabel = document.querySelector("[data-status-label]");
 const statusMessage = document.querySelector("[data-status-message]");
-const metricStatus = document.querySelector("[data-metric-status]");
-const metricSteps = document.querySelector("[data-metric-steps]");
+const resultSteps = document.querySelector("[data-result-steps]");
 const traceTitle = document.querySelector("[data-trace-title]");
 const copyPathButton = document.querySelector("[data-copy-path]");
 const copyJsonButton = document.querySelector("[data-copy-json]");
@@ -135,10 +135,10 @@ async function runTrace({ start, target, maxSteps }) {
       seen.set(current, latestResult.path.length);
       latestResult.path.push(current);
       appendNode(current);
-      updateMetrics("Tracing", latestResult.path.length - 1);
+      updateStats(latestResult.path.length - 1, latestResult.path.length);
 
       if (sameTitle(current, target)) {
-        markLastNode("reached");
+        markLastNode("reached", "target");
         finish("reached", {
           message: `Reached "${page.title}" in ${latestResult.path.length - 1} steps.`,
         });
@@ -146,7 +146,7 @@ async function runTrace({ start, target, maxSteps }) {
       }
 
       if (depth === maxSteps) {
-        markLastNode("max-depth");
+        markLastNode("max-depth", "limit");
         finish("max_depth", {
           message: `Stopped after ${maxSteps} steps.`,
         });
@@ -155,7 +155,7 @@ async function runTrace({ start, target, maxSteps }) {
 
       const nextTitle = firstValidLinkTitle(page.html);
       if (!nextTitle) {
-        markLastNode("dead-end");
+        markLastNode("dead-end", "dead end");
         const alternatives =
           latestResult.path.length === 1
             ? await searchArticles(start, controller.signal)
@@ -356,7 +356,7 @@ function titleFromLink(link) {
 function resetUi(start, target) {
   pathList.replaceChildren();
   traceTitle.textContent = `${start} to ${target}`;
-  updateMetrics("Tracing", 0);
+  updateStats(0, 0);
   copyPathButton.disabled = true;
   copyJsonButton.disabled = true;
   renderSuggestions([]);
@@ -364,26 +364,26 @@ function resetUi(start, target) {
 
 function appendNode(title, options = {}) {
   const node = nodeTemplate.content.firstElementChild.cloneNode(true);
-  const index = pathList.children.length;
+  const index = pathList.children.length + 1;
   node.querySelector(".node-index").textContent = String(index).padStart(2, "0");
   node.querySelector(".node-title").textContent = title;
 
-  if (options.badge) {
-    node.querySelector(".node-badge").textContent = options.badge;
-  }
+  const badge = options.badge || (index === 1 ? "start" : "");
+  node.querySelector(".node-badge").textContent = badge;
 
-  if (options.tone) {
-    node.dataset.tone = options.tone;
-  }
+  node.dataset.tone = options.tone || (index === 1 ? "start" : "");
 
   pathList.append(node);
   node.scrollIntoView({ block: "nearest", behavior: "smooth" });
 }
 
-function markLastNode(tone) {
+function markLastNode(tone, badge = "") {
   const last = pathList.lastElementChild;
   if (last) {
     last.dataset.tone = tone;
+    if (badge) {
+      last.querySelector(".node-badge").textContent = badge;
+    }
   }
 }
 
@@ -395,7 +395,7 @@ function finish(status, options = {}) {
 
   setStatus(status, options.message);
   renderSuggestions(latestResult.suggestions);
-  updateMetrics(statusLabel(status), latestResult.steps);
+  updateStats(latestResult.steps, latestResult.path.length);
   copyPathButton.disabled = latestResult.path.length === 0;
   copyJsonButton.disabled = latestResult.path.length === 0;
 }
@@ -407,21 +407,16 @@ function setRunning(isRunning) {
 
 function setStatus(status, message) {
   const [label, fallback] = statuses[status] || statuses.error;
-  statusCard.dataset.status = status;
-  statusCard.querySelector(".status-label").textContent = label;
+  resultCard.dataset.status = status;
+  statusLabel.textContent = label;
   statusMessage.textContent = message || fallback;
   if (status === "tracing" || status === "idle") {
     renderSuggestions([]);
   }
 }
 
-function updateMetrics(status, steps) {
-  metricStatus.textContent = status;
-  metricSteps.textContent = String(steps);
-}
-
-function statusLabel(status) {
-  return statuses[status]?.[0] || "Error";
+function updateStats(steps) {
+  resultSteps.textContent = String(steps);
 }
 
 function sameTitle(left, right) {
@@ -450,8 +445,9 @@ function renderInitialPath() {
   };
 
   latestResult.path.forEach((title) => appendNode(title));
-  markLastNode("reached");
-  updateMetrics("Sample", latestResult.steps);
+  markLastNode("reached", "target");
+  setStatus("reached", 'Sample path: reached "Philosophy" in 9 steps.');
+  updateStats(latestResult.steps, latestResult.path.length);
   copyPathButton.disabled = false;
   copyJsonButton.disabled = false;
 }

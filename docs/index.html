@@ -65,14 +65,6 @@
               </button>
             </div>
           </form>
-
-          <div class="status-card" data-status-card data-status="idle">
-            <p class="status-label">Ready</p>
-            <p class="status-message" data-status-message>
-              Try Apple, Computer science, or any English Wikipedia article.
-            </p>
-            <div class="suggestions" data-suggestions hidden></div>
-          </div>
         </div>
 
         <section class="trace-panel" aria-labelledby="trace-title">
@@ -81,16 +73,22 @@
               <p class="eyebrow">Trace path</p>
               <h2 id="trace-title" data-trace-title>Apple to Philosophy</h2>
             </div>
-            <dl class="metrics">
+          </div>
+
+          <div class="result-card" data-result-card data-status="idle">
+            <div>
+              <p class="result-label" data-status-label>Ready</p>
+              <p class="result-message" data-status-message>
+                Try Apple, Computer science, or any English Wikipedia article.
+              </p>
+            </div>
+            <dl class="result-stats">
               <div>
-                <dt>Status</dt>
-                <dd data-metric-status>Idle</dd>
-              </div>
-              <div>
-                <dt>Steps</dt>
-                <dd data-metric-steps>0</dd>
+                <dt>Path length</dt>
+                <dd data-result-steps>9</dd>
               </div>
             </dl>
+            <div class="suggestions" data-suggestions hidden></div>
           </div>
 
           <ol class="path-list" data-path-list aria-live="polite"></ol>
@@ -102,35 +100,32 @@
         </section>
       </section>
 
-      <section class="rules" aria-labelledby="rules-title">
-        <p class="eyebrow">Traversal rules</p>
-        <h2 id="rules-title">A precise click, repeated.</h2>
-        <div class="rule-grid">
-          <article>
-            <span>01</span>
-            <h3>Use the article body</h3>
-            <p>
-              The demo ignores infoboxes, hatnotes, navigation, metadata,
-              tables, and external links.
-            </p>
-          </article>
-          <article>
-            <span>02</span>
-            <h3>Skip noisy links</h3>
-            <p>
-              Links inside parentheses and italicized text are skipped to match
-              the common Getting to Philosophy rule set.
-            </p>
-          </article>
-          <article>
-            <span>03</span>
-            <h3>Stop clearly</h3>
-            <p>
-              The trace stops on reach, loop, dead end, article not found,
-              network error, manual stop, or max depth.
-            </p>
-          </article>
+      <section class="examples" aria-labelledby="examples-title">
+        <p class="eyebrow">Try another start</p>
+        <h2 id="examples-title">Different pages, different paths.</h2>
+        <div class="example-grid">
+          <button type="button" data-example="Apple">Apple</button>
+          <button type="button" data-example="ChatGPT">ChatGPT</button>
+          <button type="button" data-example="Computer science">
+            Computer science
+          </button>
+          <button type="button" data-example="Quantum mechanics">
+            Quantum mechanics
+          </button>
+          <button type="button" data-example="Python (programming language)">
+            Python (programming language)
+          </button>
+          <button type="button" data-example="United States">United States</button>
         </div>
+        <details class="rules-details">
+          <summary>How the first link is chosen</summary>
+          <p>
+            The browser demo follows the first non-parenthesized,
+            non-italicized article link in the page body. It ignores infoboxes,
+            hatnotes, tables, navigation, external links, red links, and
+            non-article namespaces.
+          </p>
+        </details>
       </section>
     </main>
 
