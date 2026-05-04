@@ -82,6 +82,14 @@ pathList?.addEventListener("scroll", () => {
   updatePathCues();
 });
 
+pathCueAbove?.addEventListener("click", () => {
+  scrollMiddlePath("up");
+});
+
+pathCueBelow?.addEventListener("click", () => {
+  scrollMiddlePath("down");
+});
+
 copyPathButton?.addEventListener("click", () => {
   if (!latestResult) {
     return;
@@ -364,7 +372,7 @@ function titleFromLink(link) {
 
 function resetUi(start, target) {
   renderedNodes = [];
-  renderPathNodes();
+  clearPathNodes();
   traceTitle.textContent = `${start} to ${target}`;
   updateStats(0, 0);
   copyPathButton.disabled = true;
@@ -374,12 +382,14 @@ function resetUi(start, target) {
 
 function appendNode(title, options = {}) {
   const index = renderedNodes.length + 1;
-  renderedNodes.push({
+  const item = {
     title,
     badge: options.badge || (index === 1 ? "start" : ""),
     tone: options.tone || (index === 1 ? "start" : ""),
-  });
-  renderPathNodes({ scrollMiddleToEnd: true });
+  };
+
+  renderedNodes.push(item);
+  appendPathNode(item, index - 1);
 }
 
 function markLastNode(tone, badge = "") {
@@ -389,30 +399,34 @@ function markLastNode(tone, badge = "") {
     if (badge) {
       last.badge = badge;
     }
-    renderPathNodes({ scrollMiddleToEnd: true });
+    updateRenderedNode(pathEnd?.lastElementChild, last, renderedNodes.length - 1);
   }
 }
 
-function renderPathNodes({ scrollMiddleToEnd = false } = {}) {
+function clearPathNodes() {
   pathStart?.replaceChildren();
   pathList?.replaceChildren();
   pathEnd?.replaceChildren();
+  updatePathCues();
+}
 
-  renderedNodes.forEach((item, itemIndex) => {
-    const node = createPathNode(item, itemIndex);
-    const isStart = itemIndex === 0;
-    const isEnd = itemIndex === renderedNodes.length - 1;
+function appendPathNode(item, itemIndex) {
+  const node = createPathNode(item, itemIndex);
 
-    if (isStart) {
-      pathStart?.append(node);
-    } else if (isEnd) {
-      pathEnd?.append(node);
-    } else {
-      pathList?.append(node);
-    }
-  });
+  if (itemIndex === 0) {
+    pathStart?.append(node);
+    updatePathCues();
+    return;
+  }
 
-  if (scrollMiddleToEnd && pathList) {
+  const previousEnd = pathEnd?.firstElementChild;
+  if (previousEnd) {
+    pathList?.append(previousEnd);
+  }
+
+  pathEnd?.append(node);
+
+  if (pathList) {
     pathList.scrollTop = pathList.scrollHeight;
   }
 
@@ -421,11 +435,35 @@ function renderPathNodes({ scrollMiddleToEnd = false } = {}) {
 
 function createPathNode(item, itemIndex) {
   const node = nodeTemplate.content.firstElementChild.cloneNode(true);
+  updateRenderedNode(node, item, itemIndex);
+  return node;
+}
+
+function updateRenderedNode(node, item, itemIndex) {
+  if (!node) {
+    return;
+  }
+
+  const link = node.querySelector(".node-title");
   node.querySelector(".node-index").textContent = String(itemIndex + 1).padStart(2, "0");
-  node.querySelector(".node-title").textContent = item.title;
+  link.textContent = item.title;
+  link.href = wikipediaArticleUrl(item.title);
   node.querySelector(".node-badge").textContent = item.badge;
   node.dataset.tone = item.tone;
-  return node;
+}
+
+function wikipediaArticleUrl(title) {
+  return `https://en.wikipedia.org/wiki/${encodeURIComponent(title.replaceAll(" ", "_"))}`;
+}
+
+function scrollMiddlePath(direction) {
+  if (!pathList) {
+    return;
+  }
+
+  const targetTop = direction === "up" ? 0 : pathList.scrollHeight - pathList.clientHeight;
+  pathList.scrollTo({ top: targetTop, behavior: "smooth" });
+  window.requestAnimationFrame(updatePathCues);
 }
 
 function updatePathCues() {
@@ -449,8 +487,8 @@ function updatePathCues() {
 
   pathCueAbove.hidden = hiddenAbove === 0;
   pathCueBelow.hidden = hiddenBelow === 0;
-  pathCueAbove.textContent = `${hiddenAbove} earlier`;
-  pathCueBelow.textContent = `${hiddenBelow} more`;
+  pathCueAbove.setAttribute("aria-label", "Scroll to earlier steps");
+  pathCueBelow.setAttribute("aria-label", "Scroll to later steps");
 }
 
 function finish(status, options = {}) {

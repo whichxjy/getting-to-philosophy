@@ -97,13 +97,23 @@
               data-path-start
               aria-label="Start article"
             ></ol>
-            <div class="path-cue path-cue--above" data-path-cue-above hidden></div>
+            <button
+              class="path-cue path-cue--above"
+              type="button"
+              data-path-cue-above
+              hidden
+            ></button>
             <ol
               class="path-list path-list--middle"
               data-path-list
               aria-label="Intermediate articles"
             ></ol>
-            <div class="path-cue path-cue--below" data-path-cue-below hidden></div>
+            <button
+              class="path-cue path-cue--below"
+              type="button"
+              data-path-cue-below
+              hidden
+            ></button>
             <ol
               class="path-list path-list--pinned"
               data-path-end
@@ -156,7 +166,7 @@
     <template data-node-template>
       <li class="path-node">
         <span class="node-index"></span>
-        <span class="node-title"></span>
+        <a class="node-title" target="_blank" rel="noreferrer"></a>
         <span class="node-badge"></span>
       </li>
     </template>
