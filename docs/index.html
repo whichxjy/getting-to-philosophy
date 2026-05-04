@@ -91,7 +91,25 @@
             <div class="suggestions" data-suggestions hidden></div>
           </div>
 
-          <ol class="path-list" data-path-list aria-live="polite"></ol>
+          <div class="path-viewport" aria-live="polite">
+            <ol
+              class="path-list path-list--pinned"
+              data-path-start
+              aria-label="Start article"
+            ></ol>
+            <div class="path-cue path-cue--above" data-path-cue-above hidden></div>
+            <ol
+              class="path-list path-list--middle"
+              data-path-list
+              aria-label="Intermediate articles"
+            ></ol>
+            <div class="path-cue path-cue--below" data-path-cue-below hidden></div>
+            <ol
+              class="path-list path-list--pinned"
+              data-path-end
+              aria-label="Current end article"
+            ></ol>
+          </div>
 
           <div class="trace-actions">
             <button type="button" data-copy-path disabled>Copy path</button>

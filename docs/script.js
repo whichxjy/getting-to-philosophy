@@ -15,6 +15,10 @@ const startInput = form?.elements.start;
 const runButton = document.querySelector("[data-run-button]");
 const stopButton = document.querySelector("[data-stop-button]");
 const pathList = document.querySelector("[data-path-list]");
+const pathStart = document.querySelector("[data-path-start]");
+const pathEnd = document.querySelector("[data-path-end]");
+const pathCueAbove = document.querySelector("[data-path-cue-above]");
+const pathCueBelow = document.querySelector("[data-path-cue-below]");
 const nodeTemplate = document.querySelector("[data-node-template]");
 const resultCard = document.querySelector("[data-result-card]");
 const statusLabel = document.querySelector("[data-status-label]");
@@ -27,6 +31,7 @@ const suggestions = document.querySelector("[data-suggestions]");
 
 let controller = null;
 let latestResult = null;
+let renderedNodes = [];
 
 const statuses = {
   idle: ["Ready", "Try Apple, Computer science, or any English Wikipedia article."],
@@ -71,6 +76,10 @@ suggestions?.addEventListener("click", (event) => {
   }
   startInput.value = button.dataset.suggestion || "";
   form.requestSubmit();
+});
+
+pathList?.addEventListener("scroll", () => {
+  updatePathCues();
 });
 
 copyPathButton?.addEventListener("click", () => {
@@ -354,7 +363,8 @@ function titleFromLink(link) {
 }
 
 function resetUi(start, target) {
-  pathList.replaceChildren();
+  renderedNodes = [];
+  renderPathNodes();
   traceTitle.textContent = `${start} to ${target}`;
   updateStats(0, 0);
   copyPathButton.disabled = true;
@@ -363,28 +373,84 @@ function resetUi(start, target) {
 }
 
 function appendNode(title, options = {}) {
-  const node = nodeTemplate.content.firstElementChild.cloneNode(true);
-  const index = pathList.children.length + 1;
-  node.querySelector(".node-index").textContent = String(index).padStart(2, "0");
-  node.querySelector(".node-title").textContent = title;
-
-  const badge = options.badge || (index === 1 ? "start" : "");
-  node.querySelector(".node-badge").textContent = badge;
-
-  node.dataset.tone = options.tone || (index === 1 ? "start" : "");
-
-  pathList.append(node);
-  node.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  const index = renderedNodes.length + 1;
+  renderedNodes.push({
+    title,
+    badge: options.badge || (index === 1 ? "start" : ""),
+    tone: options.tone || (index === 1 ? "start" : ""),
+  });
+  renderPathNodes({ scrollMiddleToEnd: true });
 }
 
 function markLastNode(tone, badge = "") {
-  const last = pathList.lastElementChild;
+  const last = renderedNodes[renderedNodes.length - 1];
   if (last) {
-    last.dataset.tone = tone;
+    last.tone = tone;
     if (badge) {
-      last.querySelector(".node-badge").textContent = badge;
+      last.badge = badge;
     }
+    renderPathNodes({ scrollMiddleToEnd: true });
   }
+}
+
+function renderPathNodes({ scrollMiddleToEnd = false } = {}) {
+  pathStart?.replaceChildren();
+  pathList?.replaceChildren();
+  pathEnd?.replaceChildren();
+
+  renderedNodes.forEach((item, itemIndex) => {
+    const node = createPathNode(item, itemIndex);
+    const isStart = itemIndex === 0;
+    const isEnd = itemIndex === renderedNodes.length - 1;
+
+    if (isStart) {
+      pathStart?.append(node);
+    } else if (isEnd) {
+      pathEnd?.append(node);
+    } else {
+      pathList?.append(node);
+    }
+  });
+
+  if (scrollMiddleToEnd && pathList) {
+    pathList.scrollTop = pathList.scrollHeight;
+  }
+
+  updatePathCues();
+}
+
+function createPathNode(item, itemIndex) {
+  const node = nodeTemplate.content.firstElementChild.cloneNode(true);
+  node.querySelector(".node-index").textContent = String(itemIndex + 1).padStart(2, "0");
+  node.querySelector(".node-title").textContent = item.title;
+  node.querySelector(".node-badge").textContent = item.badge;
+  node.dataset.tone = item.tone;
+  return node;
+}
+
+function updatePathCues() {
+  if (!pathList || !pathCueAbove || !pathCueBelow) {
+    return;
+  }
+
+  const nodes = Array.from(pathList.children);
+  if (nodes.length === 0 || pathList.scrollHeight <= pathList.clientHeight + 1) {
+    pathCueAbove.hidden = true;
+    pathCueBelow.hidden = true;
+    return;
+  }
+
+  const visibleTop = pathList.scrollTop;
+  const visibleBottom = visibleTop + pathList.clientHeight;
+  const hiddenAbove = nodes.filter(
+    (node) => node.offsetTop + node.offsetHeight < visibleTop + 8,
+  ).length;
+  const hiddenBelow = nodes.filter((node) => node.offsetTop > visibleBottom - 8).length;
+
+  pathCueAbove.hidden = hiddenAbove === 0;
+  pathCueBelow.hidden = hiddenBelow === 0;
+  pathCueAbove.textContent = `${hiddenAbove} earlier`;
+  pathCueBelow.textContent = `${hiddenBelow} more`;
 }
 
 function finish(status, options = {}) {
