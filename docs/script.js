@@ -1,55 +1,474 @@
+const WIKI_ENDPOINT = "https://en.wikipedia.org/w/api.php";
+const IGNORED_NAMESPACES = new Set([
+  "Category:",
+  "File:",
+  "Help:",
+  "Portal:",
+  "Special:",
+  "Talk:",
+  "Template:",
+  "Wikipedia:",
+]);
+
+const form = document.querySelector("[data-trace-form]");
+const startInput = form?.elements.start;
+const runButton = document.querySelector("[data-run-button]");
+const stopButton = document.querySelector("[data-stop-button]");
 const pathList = document.querySelector("[data-path-list]");
-const traceButton = document.querySelector("[data-trace-button]");
-const nodes = Array.from(document.querySelectorAll(".path-node"));
+const nodeTemplate = document.querySelector("[data-node-template]");
+const statusCard = document.querySelector("[data-status-card]");
+const statusMessage = document.querySelector("[data-status-message]");
+const metricStatus = document.querySelector("[data-metric-status]");
+const metricSteps = document.querySelector("[data-metric-steps]");
+const traceTitle = document.querySelector("[data-trace-title]");
+const copyPathButton = document.querySelector("[data-copy-path]");
+const copyJsonButton = document.querySelector("[data-copy-json]");
+const suggestions = document.querySelector("[data-suggestions]");
 
-let timerIds = [];
+let controller = null;
+let latestResult = null;
 
-function setProgress(index) {
-  if (!pathList || nodes.length <= 1) {
+const statuses = {
+  idle: ["Ready", "Try Apple, Computer science, or any English Wikipedia article."],
+  tracing: ["Tracing", "Fetching the next first valid link..."],
+  reached: ["Reached", "The path reached the target article."],
+  loop: ["Loop detected", "The path returned to an article it already visited."],
+  dead_end: ["Dead end", "The article exists, but no valid first link matched the rules."],
+  not_found: ["Article not found", "Wikipedia could not find one of the requested articles."],
+  max_depth: ["Max depth reached", "The trace stopped at the configured step limit."],
+  stopped: ["Stopped", "The trace was stopped manually."],
+  error: ["Error", "The trace failed before it could finish."],
+};
+
+form?.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const data = new FormData(form);
+  runTrace({
+    start: String(data.get("start") || "").trim(),
+    target: String(data.get("target") || "Philosophy").trim(),
+    maxSteps: Number(data.get("maxSteps") || 100),
+  });
+});
+
+stopButton?.addEventListener("click", () => {
+  controller?.abort();
+});
+
+document.querySelectorAll("[data-example]").forEach((button) => {
+  button.addEventListener("click", () => {
+    if (!startInput) {
+      return;
+    }
+    startInput.value = button.dataset.example || "";
+    form.requestSubmit();
+  });
+});
+
+suggestions?.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-suggestion]");
+  if (!button || !startInput) {
+    return;
+  }
+  startInput.value = button.dataset.suggestion || "";
+  form.requestSubmit();
+});
+
+copyPathButton?.addEventListener("click", () => {
+  if (!latestResult) {
+    return;
+  }
+  navigator.clipboard.writeText(latestResult.path.join(" -> "));
+});
+
+copyJsonButton?.addEventListener("click", () => {
+  if (!latestResult) {
+    return;
+  }
+  navigator.clipboard.writeText(JSON.stringify(latestResult, null, 2));
+});
+
+renderInitialPath();
+
+async function runTrace({ start, target, maxSteps }) {
+  if (!start || !target) {
+    setStatus("error", "Both start and target articles are required.");
     return;
   }
 
-  const progress = (index / (nodes.length - 1)) * 100;
-  pathList.style.setProperty("--progress", `${progress}%`);
-}
+  controller?.abort();
+  controller = new AbortController();
+  latestResult = {
+    start,
+    target,
+    status: "tracing",
+    steps: 0,
+    path: [],
+    loopStart: null,
+  };
 
-function resetTrace() {
-  timerIds.forEach((timerId) => window.clearTimeout(timerId));
-  timerIds = [];
-  nodes.forEach((node, index) => {
-    node.classList.toggle("is-active", index === 0);
-  });
-  setProgress(0);
-}
+  resetUi(start, target);
+  setStatus("tracing");
+  setRunning(true);
 
-function playTrace() {
-  resetTrace();
+  const seen = new Map();
+  let current = start;
 
-  nodes.forEach((node, index) => {
-    const timerId = window.setTimeout(() => {
-      node.classList.add("is-active");
-      setProgress(index);
-    }, index * 420);
-    timerIds.push(timerId);
-  });
-}
+  try {
+    for (let depth = 0; depth <= maxSteps; depth += 1) {
+      const page = await fetchPage(current, controller.signal);
+      current = page.title;
 
-traceButton?.addEventListener("click", () => {
-  document.querySelector(".journey")?.scrollIntoView({ behavior: "smooth" });
-  window.setTimeout(playTrace, 420);
-});
+      if (seen.has(current)) {
+        latestResult.path.push(current);
+        appendNode(current, {
+          badge: "loop",
+          tone: "loop",
+          duplicateOf: seen.get(current),
+        });
+        finish("loop", {
+          loopStart: seen.get(current),
+          message: `The trace returned to "${current}" at step ${depth}.`,
+        });
+        return;
+      }
 
-const observer = new IntersectionObserver(
-  (entries) => {
-    const entry = entries.find((item) => item.isIntersecting);
-    if (entry) {
-      playTrace();
-      observer.disconnect();
+      seen.set(current, latestResult.path.length);
+      latestResult.path.push(current);
+      appendNode(current);
+      updateMetrics("Tracing", latestResult.path.length - 1);
+
+      if (sameTitle(current, target)) {
+        markLastNode("reached");
+        finish("reached", {
+          message: `Reached "${page.title}" in ${latestResult.path.length - 1} steps.`,
+        });
+        return;
+      }
+
+      if (depth === maxSteps) {
+        markLastNode("max-depth");
+        finish("max_depth", {
+          message: `Stopped after ${maxSteps} steps.`,
+        });
+        return;
+      }
+
+      const nextTitle = firstValidLinkTitle(page.html);
+      if (!nextTitle) {
+        markLastNode("dead-end");
+        const alternatives =
+          latestResult.path.length === 1
+            ? await searchArticles(start, controller.signal)
+            : [];
+        finish("dead_end", {
+          message:
+            alternatives.length > 0
+              ? `"${page.title}" is a page, but its lead has no valid first link under these rules. Try a more specific article.`
+              : `"${page.title}" has no valid first link under the current rules.`,
+          suggestions: alternatives,
+        });
+        return;
+      }
+
+      current = nextTitle;
     }
-  },
-  { threshold: 0.45 },
-);
+  } catch (error) {
+    if (error.name === "AbortError") {
+      finish("stopped", { message: "Trace stopped by user." });
+      return;
+    }
 
-if (pathList) {
-  observer.observe(pathList);
+    const status = error.name === "ArticleNotFoundError" ? "not_found" : "error";
+    const alternatives =
+      status === "not_found" ? await searchArticles(start, controller.signal) : [];
+    finish(status, {
+      message:
+        alternatives.length > 0
+          ? `No exact article was found for "${start}". Try one of these results.`
+          : error.message,
+      suggestions: alternatives,
+    });
+  } finally {
+    setRunning(false);
+  }
+}
+
+async function fetchPage(title, signal) {
+  const params = new URLSearchParams({
+    action: "parse",
+    format: "json",
+    formatversion: "2",
+    origin: "*",
+    page: title,
+    prop: "text",
+    redirects: "1",
+  });
+
+  const response = await fetch(`${WIKI_ENDPOINT}?${params}`, { signal });
+  if (!response.ok) {
+    throw new Error(`Wikipedia returned HTTP ${response.status}.`);
+  }
+
+  const payload = await response.json();
+  if (payload.error) {
+    const error = new Error(payload.error.info || `Article not found: ${title}`);
+    error.name = payload.error.code === "missingtitle" ? "ArticleNotFoundError" : "Error";
+    throw error;
+  }
+
+  return {
+    title: payload.parse.title,
+    html: payload.parse.text,
+  };
+}
+
+async function searchArticles(term, signal) {
+  if (!term) {
+    return [];
+  }
+
+  const params = new URLSearchParams({
+    action: "query",
+    format: "json",
+    formatversion: "2",
+    origin: "*",
+    list: "search",
+    srnamespace: "0",
+    srlimit: "5",
+    srsearch: term,
+  });
+
+  try {
+    const response = await fetch(`${WIKI_ENDPOINT}?${params}`, { signal });
+    if (!response.ok) {
+      return [];
+    }
+
+    const payload = await response.json();
+    return (payload.query?.search || [])
+      .map((item) => item.title)
+      .filter((title) => title.toLocaleLowerCase() !== term.toLocaleLowerCase());
+  } catch {
+    return [];
+  }
+}
+
+function firstValidLinkTitle(html) {
+  const documentFragment = new DOMParser().parseFromString(html, "text/html");
+  const body = documentFragment.querySelector(".mw-parser-output");
+  if (!body) {
+    return null;
+  }
+
+  removeNonBodyContent(body);
+
+  for (const paragraph of body.querySelectorAll(":scope > p")) {
+    const link = firstValidLinkInParagraph(paragraph);
+    if (link) {
+      return titleFromLink(link);
+    }
+  }
+
+  return null;
+}
+
+function removeNonBodyContent(body) {
+  const selectors = [
+    ".ambox",
+    ".hatnote",
+    ".infobox",
+    ".metadata",
+    ".navbox",
+    ".sidebar",
+    ".thumb",
+    ".vertical-navbox",
+    "style",
+    "table",
+  ];
+
+  body.querySelectorAll(selectors.join(",")).forEach((node) => node.remove());
+}
+
+function firstValidLinkInParagraph(paragraph) {
+  const walker = document.createTreeWalker(
+    paragraph,
+    NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT,
+  );
+  let parenDepth = 0;
+  let node = walker.nextNode();
+
+  while (node) {
+    if (node.nodeType === Node.TEXT_NODE) {
+      parenDepth = updateParenthesisDepth(node.textContent || "", parenDepth);
+    } else if (node.nodeName.toLowerCase() === "a") {
+      if (parenDepth === 0 && !isInsideItalic(node) && isValidArticleLink(node)) {
+        return node;
+      }
+    }
+
+    node = walker.nextNode();
+  }
+
+  return null;
+}
+
+function updateParenthesisDepth(text, depth) {
+  let nextDepth = depth;
+  for (const char of text) {
+    if (char === "(" || char === "（") {
+      nextDepth += 1;
+    } else if ((char === ")" || char === "）") && nextDepth > 0) {
+      nextDepth -= 1;
+    }
+  }
+  return nextDepth;
+}
+
+function isValidArticleLink(link) {
+  const href = link.getAttribute("href");
+  if (!href || !href.startsWith("/wiki/")) {
+    return false;
+  }
+
+  const title = href.replace("/wiki/", "").split("#")[0];
+  if (!title) {
+    return false;
+  }
+
+  const namespace = title.includes(":") ? `${title.split(":", 1)[0]}:` : "";
+  if (IGNORED_NAMESPACES.has(namespace)) {
+    return false;
+  }
+
+  return !link.classList.contains("new");
+}
+
+function isInsideItalic(link) {
+  return Boolean(link.closest("i, em"));
+}
+
+function titleFromLink(link) {
+  const href = link.getAttribute("href") || "";
+  const title = href.replace("/wiki/", "").split("#")[0];
+  return decodeURIComponent(title).replaceAll("_", " ");
+}
+
+function resetUi(start, target) {
+  pathList.replaceChildren();
+  traceTitle.textContent = `${start} to ${target}`;
+  updateMetrics("Tracing", 0);
+  copyPathButton.disabled = true;
+  copyJsonButton.disabled = true;
+  renderSuggestions([]);
+}
+
+function appendNode(title, options = {}) {
+  const node = nodeTemplate.content.firstElementChild.cloneNode(true);
+  const index = pathList.children.length;
+  node.querySelector(".node-index").textContent = String(index).padStart(2, "0");
+  node.querySelector(".node-title").textContent = title;
+
+  if (options.badge) {
+    node.querySelector(".node-badge").textContent = options.badge;
+  }
+
+  if (options.tone) {
+    node.dataset.tone = options.tone;
+  }
+
+  pathList.append(node);
+  node.scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+
+function markLastNode(tone) {
+  const last = pathList.lastElementChild;
+  if (last) {
+    last.dataset.tone = tone;
+  }
+}
+
+function finish(status, options = {}) {
+  latestResult.status = status;
+  latestResult.steps = Math.max(0, latestResult.path.length - 1);
+  latestResult.loopStart = options.loopStart ?? null;
+  latestResult.suggestions = options.suggestions || [];
+
+  setStatus(status, options.message);
+  renderSuggestions(latestResult.suggestions);
+  updateMetrics(statusLabel(status), latestResult.steps);
+  copyPathButton.disabled = latestResult.path.length === 0;
+  copyJsonButton.disabled = latestResult.path.length === 0;
+}
+
+function setRunning(isRunning) {
+  runButton.disabled = isRunning;
+  stopButton.disabled = !isRunning;
+}
+
+function setStatus(status, message) {
+  const [label, fallback] = statuses[status] || statuses.error;
+  statusCard.dataset.status = status;
+  statusCard.querySelector(".status-label").textContent = label;
+  statusMessage.textContent = message || fallback;
+  if (status === "tracing" || status === "idle") {
+    renderSuggestions([]);
+  }
+}
+
+function updateMetrics(status, steps) {
+  metricStatus.textContent = status;
+  metricSteps.textContent = String(steps);
+}
+
+function statusLabel(status) {
+  return statuses[status]?.[0] || "Error";
+}
+
+function sameTitle(left, right) {
+  return left.trim().toLocaleLowerCase() === right.trim().toLocaleLowerCase();
+}
+
+function renderInitialPath() {
+  latestResult = {
+    start: "Apple",
+    target: "Philosophy",
+    status: "sample",
+    steps: 9,
+    path: [
+      "Apple",
+      "Fruit",
+      "Botany",
+      "Natural science",
+      "Empirical evidence",
+      "Evidence",
+      "Proposition",
+      "Meaning (philosophy)",
+      "Philosophy of language",
+      "Philosophy",
+    ],
+    loopStart: null,
+  };
+
+  latestResult.path.forEach((title) => appendNode(title));
+  markLastNode("reached");
+  updateMetrics("Sample", latestResult.steps);
+  copyPathButton.disabled = false;
+  copyJsonButton.disabled = false;
+}
+
+function renderSuggestions(items) {
+  if (!suggestions) {
+    return;
+  }
+
+  suggestions.replaceChildren();
+  suggestions.hidden = items.length === 0;
+
+  items.forEach((title) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.suggestion = title;
+    button.textContent = title;
+    suggestions.append(button);
+  });
 }

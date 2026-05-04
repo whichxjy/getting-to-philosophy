@@ -47,10 +47,14 @@ Adjust the polite delay between Wikipedia API requests:
 uv run gtp trace "Computer science" --delay 1.0
 ```
 
-## Visual Demo
+## Interactive Demo
 
-A static visual demo is available in `docs/`. It presents the verified
-`Apple -> Philosophy` path and can be served directly by GitHub Pages.
+An interactive static demo is available in `docs/`. It can be served directly
+by GitHub Pages and runs entirely in the browser by calling the Wikipedia API.
+
+The demo supports custom start articles, a custom target, maximum step limits,
+loop detection, dead-end detection, not-found errors, progress rendering, and
+copyable path/JSON output.
 
 ```bash
 open docs/index.html

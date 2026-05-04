@@ -3,106 +3,151 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Getting to Philosophy</title>
+    <title>Getting to Philosophy Lab</title>
     <meta
       name="description"
-      content="A visual trace of Wikipedia's Getting to Philosophy phenomenon."
+      content="Interactively trace Wikipedia first-link paths to Philosophy."
     />
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
     <main>
-      <section class="hero" aria-labelledby="hero-title">
-        <p class="eyebrow">Wikipedia first-link experiment</p>
-        <h1 id="hero-title">
-          Every article has a first link.
-          <span>Most roads lead to Philosophy.</span>
-        </h1>
-        <p class="hero-copy">
-          Start with an article, follow the first valid link in the body, and
-          watch the chain converge into a more abstract idea.
-        </p>
-        <div class="hero-actions">
-          <button class="primary-action" type="button" data-trace-button>
-            Trace Apple
-          </button>
-          <a class="secondary-action" href="#rules">See the rules</a>
-        </div>
-      </section>
-
-      <section class="journey" aria-labelledby="journey-title">
-        <div class="journey-copy">
-          <p class="eyebrow">Live path sample</p>
-          <h2 id="journey-title">From an apple to an idea.</h2>
-          <p>
-            The demo uses the verified path from the English Wikipedia article
-            <strong>Apple</strong>. Each node represents the next first valid
-            article link.
+      <section class="lab-shell" aria-labelledby="page-title">
+        <div class="intro-panel">
+          <p class="eyebrow">Wikipedia first-link experiment</p>
+          <h1 id="page-title">Trace any article to Philosophy.</h1>
+          <p class="intro-copy">
+            Enter a starting page. The lab follows the first valid body link,
+            step by step, until it reaches the target, loops, runs out of links,
+            or hits the maximum depth.
           </p>
-          <dl class="summary-card">
-            <div>
-              <dt>Start</dt>
-              <dd>Apple</dd>
+
+          <form class="trace-form" data-trace-form>
+            <label>
+              <span>Start article</span>
+              <input
+                name="start"
+                type="text"
+                value="Apple"
+                autocomplete="off"
+                spellcheck="false"
+                required
+              />
+            </label>
+            <div class="example-row" aria-label="Example start articles">
+              <button type="button" data-example="Apple">Apple</button>
+              <button type="button" data-example="Computer science">
+                Computer science
+              </button>
+              <button type="button" data-example="ChatGPT">ChatGPT</button>
             </div>
-            <div>
-              <dt>Target</dt>
-              <dd>Philosophy</dd>
+            <label>
+              <span>Target</span>
+              <input
+                name="target"
+                type="text"
+                value="Philosophy"
+                autocomplete="off"
+                spellcheck="false"
+                required
+              />
+            </label>
+            <label>
+              <span>Max steps</span>
+              <input name="maxSteps" type="number" value="100" min="1" max="300" />
+            </label>
+            <div class="form-actions">
+              <button class="primary-action" type="submit" data-run-button>
+                Trace
+              </button>
+              <button class="secondary-action" type="button" data-stop-button disabled>
+                Stop
+              </button>
             </div>
-            <div>
-              <dt>Result</dt>
-              <dd>Reached in 9 steps</dd>
-            </div>
-          </dl>
+          </form>
+
+          <div class="status-card" data-status-card data-status="idle">
+            <p class="status-label">Ready</p>
+            <p class="status-message" data-status-message>
+              Try Apple, Computer science, or any English Wikipedia article.
+            </p>
+            <div class="suggestions" data-suggestions hidden></div>
+          </div>
         </div>
 
-        <div class="path-panel" aria-label="Apple to Philosophy path">
-          <ol class="path-list" data-path-list>
-            <li class="path-node is-active">Apple</li>
-            <li class="path-node">Fruit</li>
-            <li class="path-node">Botany</li>
-            <li class="path-node">Natural science</li>
-            <li class="path-node">Empirical evidence</li>
-            <li class="path-node">Evidence</li>
-            <li class="path-node">Proposition</li>
-            <li class="path-node">Meaning (philosophy)</li>
-            <li class="path-node">Philosophy of language</li>
-            <li class="path-node final-node">Philosophy</li>
-          </ol>
-        </div>
+        <section class="trace-panel" aria-labelledby="trace-title">
+          <div class="trace-header">
+            <div>
+              <p class="eyebrow">Trace path</p>
+              <h2 id="trace-title" data-trace-title>Apple to Philosophy</h2>
+            </div>
+            <dl class="metrics">
+              <div>
+                <dt>Status</dt>
+                <dd data-metric-status>Idle</dd>
+              </div>
+              <div>
+                <dt>Steps</dt>
+                <dd data-metric-steps>0</dd>
+              </div>
+            </dl>
+          </div>
+
+          <ol class="path-list" data-path-list aria-live="polite"></ol>
+
+          <div class="trace-actions">
+            <button type="button" data-copy-path disabled>Copy path</button>
+            <button type="button" data-copy-json disabled>Copy JSON</button>
+          </div>
+        </section>
       </section>
 
-      <section id="rules" class="rules" aria-labelledby="rules-title">
+      <section class="rules" aria-labelledby="rules-title">
         <p class="eyebrow">Traversal rules</p>
         <h2 id="rules-title">A precise click, repeated.</h2>
         <div class="rule-grid">
           <article>
             <span>01</span>
-            <h3>Find the first valid link</h3>
-            <p>Only links in the article body count. Navigation, metadata, and external links are ignored.</p>
+            <h3>Use the article body</h3>
+            <p>
+              The demo ignores infoboxes, hatnotes, navigation, metadata,
+              tables, and external links.
+            </p>
           </article>
           <article>
             <span>02</span>
-            <h3>Skip noisy context</h3>
-            <p>Links inside parentheses and italicized text are skipped to match the common experiment rules.</p>
+            <h3>Skip noisy links</h3>
+            <p>
+              Links inside parentheses and italicized text are skipped to match
+              the common Getting to Philosophy rule set.
+            </p>
           </article>
           <article>
             <span>03</span>
-            <h3>Stop deterministically</h3>
-            <p>The trace ends when it reaches Philosophy, loops, hits a dead end, or exceeds the depth limit.</p>
+            <h3>Stop clearly</h3>
+            <p>
+              The trace stops on reach, loop, dead end, article not found,
+              network error, manual stop, or max depth.
+            </p>
           </article>
         </div>
-      </section>
-
-      <section class="result" aria-label="Trace result">
-        <p class="result-kicker">Apple trace</p>
-        <p class="result-number">9</p>
-        <p class="result-copy">steps to Philosophy</p>
       </section>
     </main>
 
     <footer>
-      <p>Built for the <code>getting-to-philosophy</code> experiment.</p>
+      <p>
+        Interactive demo for <code>getting-to-philosophy</code>. The Python CLI
+        remains the reproducible experiment engine.
+      </p>
     </footer>
+
+    <template data-node-template>
+      <li class="path-node">
+        <span class="node-index"></span>
+        <span class="node-title"></span>
+        <span class="node-badge"></span>
+      </li>
+    </template>
 
     <script src="./script.js"></script>
   </body>
