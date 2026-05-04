@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from getting_to_philosophy.api import WikipediaClient
 from getting_to_philosophy.models import TraceResult, TraceStatus
 from getting_to_philosophy.parser import first_valid_link_title
@@ -11,6 +13,7 @@ def trace(
     target: str = "Philosophy",
     max_depth: int = 100,
     client: WikipediaClient | None = None,
+    on_visit: Callable[[str], None] | None = None,
 ) -> TraceResult:
     wiki = client or WikipediaClient()
     path: list[str] = []
@@ -27,6 +30,8 @@ def trace(
 
         path.append(current)
         seen.add(current)
+        if on_visit is not None:
+            on_visit(current)
 
         if current.casefold() == target.casefold():
             return TraceResult(path=path, status=TraceStatus.REACHED)

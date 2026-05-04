@@ -20,10 +20,27 @@ def build_parser() -> argparse.ArgumentParser:
     trace_parser.add_argument("--lang", default="en", help="Wikipedia language code")
     trace_parser.add_argument("--max-depth", type=int, default=100)
     trace_parser.add_argument(
+        "--timeout",
+        type=float,
+        default=20.0,
+        help="seconds to wait for each Wikipedia API request",
+    )
+    trace_parser.add_argument(
         "--delay",
         type=float,
         default=0.5,
         help="seconds to wait before each Wikipedia API request",
+    )
+    trace_parser.add_argument(
+        "--progress",
+        action="store_true",
+        help="print each visited page to stderr while tracing",
+    )
+    trace_parser.add_argument(
+        "--retries",
+        type=int,
+        default=3,
+        help="retry count for transient Wikipedia API failures",
     )
 
     return parser
@@ -34,13 +51,19 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if args.command == "trace":
-        client = WikipediaClient(language=args.lang, delay=args.delay)
+        client = WikipediaClient(
+            language=args.lang,
+            timeout=args.timeout,
+            delay=args.delay,
+            max_retries=args.retries,
+        )
         try:
             result = trace(
                 args.title,
                 target=args.target,
                 max_depth=args.max_depth,
                 client=client,
+                on_visit=progress_printer if args.progress else None,
             )
         except WikipediaApiError as error:
             print(f"error: {error}", file=sys.stderr)
@@ -56,3 +79,7 @@ def main(argv: list[str] | None = None) -> int:
 
     parser.error(f"unknown command: {args.command}")
     return 2
+
+
+def progress_printer(title: str) -> None:
+    print(f"visited: {title}", file=sys.stderr)

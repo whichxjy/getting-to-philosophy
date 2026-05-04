@@ -69,7 +69,7 @@ class WikipediaClient:
         return WikipediaPage(title=parsed["title"], html=parsed["text"])
 
     def _request_json(self, request: Request, title: str) -> dict:
-        last_error: HTTPError | URLError | None = None
+        last_error: HTTPError | TimeoutError | URLError | None = None
 
         for attempt in range(self.max_retries + 1):
             if attempt > 0 or self.delay > 0:
@@ -91,7 +91,12 @@ class WikipediaClient:
                     time.sleep(float(retry_after))
             except URLError as error:
                 last_error = error
-                break
+                if attempt >= self.max_retries:
+                    break
+            except TimeoutError as error:
+                last_error = error
+                if attempt >= self.max_retries:
+                    break
 
         if isinstance(last_error, HTTPError):
             raise WikipediaApiError(
@@ -100,5 +105,9 @@ class WikipediaClient:
         if isinstance(last_error, URLError):
             raise WikipediaApiError(
                 f"failed to fetch {title!r}: {last_error.reason}"
+            ) from last_error
+        if isinstance(last_error, TimeoutError):
+            raise WikipediaApiError(
+                f"failed to fetch {title!r}: request timed out"
             ) from last_error
         raise WikipediaApiError(f"failed to fetch {title!r}")
