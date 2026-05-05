@@ -1,24 +1,41 @@
 # Getting to Philosophy
 
-A static browser demo for Wikipedia's "Getting to Philosophy" phenomenon.
+A static browser app for exploring Wikipedia's
+[Getting to Philosophy](https://en.wikipedia.org/wiki/Wikipedia:Getting_to_Philosophy)
+phenomenon.
 
-Start from a Wikipedia article, repeatedly follow the first valid body link,
-and see whether the path reaches `Philosophy`.
+The idea is simple: start from an English Wikipedia article, follow the first
+valid link in the main article text, then repeat the process on each subsequent
+article. Many paths eventually reach `Philosophy`; others may fall into loops,
+hit pages without a valid next link, or stop because the article cannot be
+found.
 
-## Demo
+This project turns that rule into an inspectable browser experience. It fetches
+articles from the Wikipedia API, applies the traversal rules in client-side
+JavaScript, and renders the resulting path step by step.
 
-Open the static page directly:
+## Try it
+
+The app is a static site under [`docs/`](docs/), so it can be published directly
+with GitHub Pages.
+
+To run it locally, open [`docs/index.html`](docs/index.html) in a browser:
 
 ```bash
 open docs/index.html
 ```
 
-The demo runs entirely in the browser and calls the Wikipedia API directly. It
-supports custom start articles, a custom target, maximum step limits, loop
-detection, dead-end detection, not-found errors, progress rendering, and
-copyable path/JSON output.
+No build step or backend service is required.
 
-## Traversal Rules
+## Features
+
+- Custom start article and target article.
+- Configurable maximum step count.
+- Loop, dead-end, not-found, manual-stop, and maximum-depth states.
+- Incremental path rendering with links back to Wikipedia.
+- Suggested articles when an exact start article is not found.
+
+## Traversal rules
 
 - Follow the first non-parenthesized, non-italicized article link in the page
   body.
@@ -27,7 +44,7 @@ copyable path/JSON output.
 - Stop on target reached, loop detected, dead end, article not found, manual
   stop, or maximum depth.
 
-## Project Structure
+## Project structure
 
 ```text
 docs/
@@ -40,5 +57,5 @@ The `docs/` directory is suitable for GitHub Pages.
 
 ## Notes
 
-Wikipedia pages change over time, so paths are not stable. The browser demo
-encodes the traversal rules explicitly so results are easy to inspect.
+Wikipedia pages change over time, so paths are not stable. The app encodes the
+traversal rules explicitly so results are easy to inspect and debug.
