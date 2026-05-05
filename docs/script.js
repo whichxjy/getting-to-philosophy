@@ -25,8 +25,6 @@ const statusLabel = document.querySelector("[data-status-label]");
 const statusMessage = document.querySelector("[data-status-message]");
 const resultSteps = document.querySelector("[data-result-steps]");
 const traceTitle = document.querySelector("[data-trace-title]");
-const copyPathButton = document.querySelector("[data-copy-path]");
-const copyJsonButton = document.querySelector("[data-copy-json]");
 const suggestions = document.querySelector("[data-suggestions]");
 
 let controller = null;
@@ -88,20 +86,6 @@ pathCueAbove?.addEventListener("click", () => {
 
 pathCueBelow?.addEventListener("click", () => {
   scrollMiddlePath("down");
-});
-
-copyPathButton?.addEventListener("click", () => {
-  if (!latestResult) {
-    return;
-  }
-  navigator.clipboard.writeText(latestResult.path.join(" -> "));
-});
-
-copyJsonButton?.addEventListener("click", () => {
-  if (!latestResult) {
-    return;
-  }
-  navigator.clipboard.writeText(JSON.stringify(latestResult, null, 2));
 });
 
 renderInitialPath();
@@ -375,8 +359,6 @@ function resetUi(start, target) {
   clearPathNodes();
   traceTitle.textContent = `${start} to ${target}`;
   updateStats(0, 0);
-  copyPathButton.disabled = true;
-  copyJsonButton.disabled = true;
   renderSuggestions([]);
 }
 
@@ -500,8 +482,6 @@ function finish(status, options = {}) {
   setStatus(status, options.message);
   renderSuggestions(latestResult.suggestions);
   updateStats(latestResult.steps, latestResult.path.length);
-  copyPathButton.disabled = latestResult.path.length === 0;
-  copyJsonButton.disabled = latestResult.path.length === 0;
 }
 
 function setRunning(isRunning) {
@@ -552,8 +532,6 @@ function renderInitialPath() {
   markLastNode("reached", "target");
   setStatus("reached", 'Sample path: reached "Philosophy" in 9 steps.');
   updateStats(latestResult.steps, latestResult.path.length);
-  copyPathButton.disabled = false;
-  copyJsonButton.disabled = false;
 }
 
 function renderSuggestions(items) {
